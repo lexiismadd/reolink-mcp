@@ -53,16 +53,90 @@ def _tool_mode() -> str:
     return mode if mode in ("meta", "direct") else "meta"
 
 
+def _http_bind() -> tuple[str, int]:
+    """Resolve the bind address for the SSE / streamable-http transports.
+
+    FastMCP defaults to 127.0.0.1, which is unreachable from outside a
+    container when the port is published with ``docker run -p``. Default to
+    0.0.0.0 so ``-p 8000:8000`` works; override with ``REOLINK_MCP_HOST`` /
+    ``REOLINK_MCP_PORT``.
+    """
+    host = os.environ.get("REOLINK_MCP_HOST", "0.0.0.0").strip() or "0.0.0.0"
+    raw_port = os.environ.get("REOLINK_MCP_PORT", "8000").strip()
+    try:
+        port = int(raw_port)
+    except ValueError:
+        port = 8000
+    if not 1 <= port <= 65535:
+        port = 8000
+    return host, port
+
+
+def _tls_files() -> dict[str, str]:
+    """Resolve optional TLS material for the HTTP transports.
+
+    Set both ``REOLINK_MCP_TLS_CERT`` (PEM certificate chain) and
+    ``REOLINK_MCP_TLS_KEY`` (PEM private key) to serve HTTPS directly instead
+    of terminating TLS at a reverse proxy. ``REOLINK_MCP_TLS_KEY_PASSWORD``
+    is passed to the key loader when the key is encrypted.
+
+    An incomplete pair is a hard error: silently serving plaintext when the
+    operator asked for HTTPS would be worse than refusing to start.
+    """
+    cert = os.environ.get("REOLINK_MCP_TLS_CERT", "").strip()
+    key = os.environ.get("REOLINK_MCP_TLS_KEY", "").strip()
+    password = os.environ.get("REOLINK_MCP_TLS_KEY_PASSWORD", "").strip()
+    if not cert and not key:
+        return {}
+    if not cert or not key:
+        raise ValueError(
+            "TLS configuration is incomplete: set both REOLINK_MCP_TLS_CERT "
+            "(certificate chain) and REOLINK_MCP_TLS_KEY (private key) to serve "
+            "HTTPS, or neither to serve plain HTTP."
+        )
+    for label, path in (("REOLINK_MCP_TLS_CERT", cert), ("REOLINK_MCP_TLS_KEY", key)):
+        if not os.path.isfile(path):
+            raise ValueError(f"{label} points at a missing file: {path}")
+    tls: dict[str, str] = {"ssl_certfile": cert, "ssl_keyfile": key}
+    if password:
+        tls["ssl_keyfile_password"] = password
+    return tls
+
+
+def _run_http_transport(mcp: FastMCP, transport: str, host: str, port: int) -> None:
+    """Serve ``sse`` or ``streamable-http``, optionally over TLS.
+
+    FastMCP's own ``run()`` builds a plaintext uvicorn config with no SSL
+    options, so the ASGI app is mounted here instead to allow TLS.
+    """
+    import anyio
+    import uvicorn
+
+    app = mcp.sse_app() if transport == "sse" else mcp.streamable_http_app()
+    tls = _tls_files()
+    config = uvicorn.Config(
+        app,
+        host=host,
+        port=port,
+        log_level=_log_level().lower(),
+        **tls,
+    )
+    anyio.run(uvicorn.Server(config).serve)
+
+
 def build_server(config: Config) -> FastMCP:
     """Create the FastMCP server with the requested tool exposure mode."""
 
     manager = DeviceManager(config)
     mode = _tool_mode()
+    host, port = _http_bind()
 
     mcp: FastMCP = FastMCP(
         name=SERVER_NAME,
         instructions=INSTRUCTIONS,
         log_level=_log_level(),
+        host=host,
+        port=port,
     )
 
     @mcp.tool(
@@ -182,7 +256,21 @@ def main() -> None:
     if transport in ("stdio", ""):
         mcp.run(transport="stdio")
     elif transport in ("sse", "streamable-http"):
-        mcp.run(transport=transport)
+        host, port = _http_bind()
+        try:
+            tls = _tls_files()
+        except ValueError as exc:
+            print(f"[{SERVER_NAME}] {exc}", file=sys.stderr, flush=True)
+            raise SystemExit(2) from exc
+        scheme = "https" if tls else "http"
+        print(
+            f"[{SERVER_NAME}] Serving {transport} on {host}:{port} "
+            f"({scheme}://{host}:{port}{'/sse' if transport == 'sse' else '/mcp'}"
+            f"; {'TLS enabled' if tls else 'plaintext — terminate TLS at a proxy if exposed'}).",
+            file=sys.stderr,
+            flush=True,
+        )
+        _run_http_transport(mcp, transport, host, port)
     else:
         print(
             f"[{SERVER_NAME}] Unknown REOLINK_MCP_TRANSPORT {transport!r}; use stdio, sse or streamable-http.",

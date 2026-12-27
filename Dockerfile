@@ -80,6 +80,11 @@ ENV PYTHONUNBUFFERED=1 \
 #   REOLINK_STREAM        default stream profile: main|sub (default sub)
 #   REOLINK_MCP_TOOL_MODE meta|direct (default meta — progressive disclosure)
 #   REOLINK_MCP_TRANSPORT stdio (default) | sse | streamable-http
+#   REOLINK_MCP_HOST       bind address for sse / streamable-http (default 0.0.0.0)
+#   REOLINK_MCP_PORT       bind port for sse / streamable-http (default 8000)
+#   REOLINK_MCP_TLS_CERT   PEM cert chain  ┐ both set = serve HTTPS natively
+#   REOLINK_MCP_TLS_KEY    PEM private key ┘ (must be readable by the reolink user)
+#   REOLINK_MCP_TLS_KEY_PASSWORD  passphrase for an encrypted private key
 #   REOLINK_MCP_LOG_LEVEL DEBUG|INFO|WARNING|ERROR|CRITICAL
 
 ENTRYPOINT ["reolink-mcp"]
