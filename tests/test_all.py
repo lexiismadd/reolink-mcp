@@ -201,6 +201,45 @@ def test_server_build_no_device_contact():
         assert len(tools) == 6
 
 
+def test_failed_connect_closes_session():
+    """A failed connection must not leak the eagerly-created aiohttp session."""
+    import asyncio
+    from unittest.mock import AsyncMock, patch
+
+    from reolink_aio.exceptions import ReolinkConnectionError
+
+    from reolink_mcp.config import Config, DeviceTarget
+    from reolink_mcp.devices import DeviceError, DeviceManager
+
+    config = Config(username="admin", password="pass", targets=[DeviceTarget(host="10.0.0.1")])
+    manager = DeviceManager(config)
+
+    created = []
+
+    class _FakeHost:
+        def __init__(self, *a, **kw):
+            self.session = AsyncMock()
+            self._aiohttp_session = self.session
+            self._aiohttp_session_internall = True
+            created.append(self)
+
+        async def get_host_data(self):
+            raise ReolinkConnectionError("no route to host")
+
+        async def logout(self):
+            raise ReolinkConnectionError("not logged in")
+
+    with patch("reolink_mcp.devices.Host", _FakeHost):
+        with pytest.raises(DeviceError):
+            async def _run():
+                async with manager.connect(DeviceTarget(host="10.0.0.1")):
+                    pass  # pragma: no cover
+            asyncio.run(_run())
+
+    assert created, "fake Host should have been constructed"
+    created[0].session.close.assert_awaited(), "aiohttp session must be closed after a failed connect"
+
+
 # ── Catalog ─────────────────────────────────────────────────────────────
 
 def test_tool_registry():

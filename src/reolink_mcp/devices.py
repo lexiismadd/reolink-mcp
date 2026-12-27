@@ -78,6 +78,24 @@ class DeviceError(RuntimeError):
     """Raised when a device operation cannot be completed."""
 
 
+async def _close_host(host: Host) -> None:
+    """Release a Host's aiohttp session after a failed connection attempt.
+
+    reolink-aio creates its aiohttp session eagerly in ``Host.__init__``, so a
+    failed ``get_host_data()`` would otherwise leak one session per attempt.
+    """
+    try:
+        await host.logout()
+    except Exception:
+        pass
+    session = getattr(host, "_aiohttp_session", None)
+    if session is not None and getattr(host, "_aiohttp_session_internall", True):
+        try:
+            await session.close()
+        except Exception:
+            pass
+
+
 @dataclass(slots=True)
 class DeviceContext:
     """Everything an agent needs to know about one configured device."""
@@ -166,18 +184,26 @@ class DeviceManager:
         try:
             await host.get_host_data()
         except CredentialsInvalidError as exc:
+            await _close_host(host)
             raise DeviceError(
                 f"Invalid credentials for {target.label}: {exc}"
             ) from exc
         except (ReolinkTimeoutError, ReolinkConnectionError) as exc:
+            await _close_host(host)
             raise DeviceError(
                 f"Could not reach {target.label}: {exc}. Check the address, "
                 "the port and that the device is on the same network."
             ) from exc
         except LoginError as exc:
+            await _close_host(host)
             raise DeviceError(f"Login failed for {target.label}: {exc}") from exc
         except ReolinkError as exc:
+            await _close_host(host)
             raise DeviceError(f"Device error for {target.label}: {exc}") from exc
+        except BaseException:
+            # A failed login leaves the eagerly-created aiohttp session open.
+            await _close_host(host)
+            raise
 
         try:
             yield host
