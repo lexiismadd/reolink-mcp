@@ -126,9 +126,10 @@ docker run --rm -p 9000:9000 \
 Set `REOLINK_MCP_HOST=127.0.0.1` to keep the server on loopback only (it will
 then not be reachable through a published Docker port).
 
-> The HTTP transports have no authentication of their own unless you set
-> `API_KEY` (see the environment variable reference). See
-> [Security](#security) before exposing them beyond your own machine.
+> Without `REOLINK_MCP_API_KEY` (alias `API_KEY`) the HTTP transports have no
+> authentication of their own. Set the variable to require a shared key (see
+> [Security](#security)), and read that section before exposing them beyond
+> your own machine.
 
 ### 4. Serving HTTPS directly (native TLS)
 
@@ -208,7 +209,7 @@ variables.
 | `REOLINK_MCP_TLS_CERT` | PEM certificate chain; enables native HTTPS for the HTTP transports | |
 | `REOLINK_MCP_TLS_KEY` | PEM private key matching the certificate | |
 | `REOLINK_MCP_TLS_KEY_PASSWORD` | Passphrase for an encrypted private key | |
-| `API_KEY` | Bearer token required in the `Authorization` header for HTTP clients when set; empty disables authentication (HTTP transports only) | empty |
+| `REOLINK_MCP_API_KEY` (alias `API_KEY`) | Shared API key for the `sse` / `streamable-http` transports; clients present it via `Authorization: Bearer <key>` or `X-API-Key: <key>` header. Optional; when set, requests without a valid key are rejected with 401. The stdio transport is unaffected. | empty |
 
 ### Worked examples
 
@@ -380,8 +381,11 @@ python scripts/e2e_tools_check.py   # prints "E2E PASS"
 - **Local network only.** Reolink's local API should never be exposed to the
   internet. Run the server on a trusted LAN segment; for the `sse` /
   `streamable-http` transports, publish the port only to networks that need it.
-  The HTTP transports carry **no authentication**, anyone who can reach the
-  published port can drive your cameras. Bind with
+  Without an API key the HTTP transports carry **no authentication**: anyone
+  who can reach the published port can drive your cameras. Set
+  `REOLINK_MCP_API_KEY` to require a shared key on every HTTP request (clients
+  send `Authorization: Bearer <key>` or `X-API-Key: <key>`; unauthenticated
+  requests get `401` before any tool runs), and additionally bind with
   `REOLINK_MCP_HOST=127.0.0.1` or firewall the port; do not port-forward it.
 - **Tool mode and blast radius.** The default `meta` mode means the client
   model sees a small search/dispatch surface and must look up each tool's
