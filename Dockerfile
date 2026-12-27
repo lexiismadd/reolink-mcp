@@ -29,6 +29,7 @@ ENV PYTHONUNBUFFERED=1
 #   REOLINK_HOST          single IP or host[:port]
 #   REOLINK_HOSTS / REOLINK_IPS  JSON array or comma/whitespace-separated list
 #   REOLINK_PORT          default port for hosts without an explicit port
+#   REOLINK_HTTP_PORT     HTTP/web-API port; fallback default when no explicit port
 #   REOLINK_PORTS         JSON array or list of ports, applied positionally
 #   REOLINK_BC_PORT       Baichuan port for hub/battery channels (default 9000)
 #   REOLINK_HTTPS         true|false — force HTTPS (default: auto)

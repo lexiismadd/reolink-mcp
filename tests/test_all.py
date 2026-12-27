@@ -106,6 +106,101 @@ def test_config_comma_hosts(clear_env):
     assert config.targets[1].port == 554
 
 
+def test_config_ips_single(clear_env):
+    from reolink_mcp.config import load_config
+    os.environ["REOLINK_USERNAME"] = "admin"
+    os.environ["REOLINK_PASSWORD"] = "pass"
+    os.environ["REOLINK_IPS"] = "192.168.1.10"
+    config = load_config()
+    assert len(config.targets) == 1
+    assert config.targets[0].host == "192.168.1.10"
+
+
+def test_config_ips_json(clear_env):
+    from reolink_mcp.config import load_config
+    os.environ["REOLINK_USERNAME"] = "admin"
+    os.environ["REOLINK_PASSWORD"] = "pass"
+    os.environ["REOLINK_IPS"] = '["192.168.1.10:9000","10.0.0.5"]'
+    config = load_config()
+    assert len(config.targets) == 2
+    assert config.targets[0].host == "192.168.1.10"
+    assert config.targets[0].port == 9000
+    assert config.targets[1].host == "10.0.0.5"
+    assert config.targets[1].port is None
+
+
+def test_config_ips_comma(clear_env):
+    from reolink_mcp.config import load_config
+    os.environ["REOLINK_USERNAME"] = "admin"
+    os.environ["REOLINK_PASSWORD"] = "pass"
+    os.environ["REOLINK_IPS"] = "10.0.0.1, 10.0.0.2:554"
+    config = load_config()
+    assert len(config.targets) == 2
+    assert config.targets[0].host == "10.0.0.1"
+    assert config.targets[1].host == "10.0.0.2"
+    assert config.targets[1].port == 554
+
+
+def test_config_http_port(clear_env):
+    from reolink_mcp.config import load_config
+    os.environ["REOLINK_USERNAME"] = "admin"
+    os.environ["REOLINK_PASSWORD"] = "pass"
+    os.environ["REOLINK_HOST"] = "10.0.0.1"
+    os.environ["REOLINK_HTTP_PORT"] = "80"
+    config = load_config()
+    assert config.http_port == 80
+    # http_port applies as fallback to targets without a port
+    assert config.targets[0].port == 80
+
+
+def test_config_http_port_precedence(clear_env):
+    """REOLINK_PORT wins over REOLINK_HTTP_PORT."""
+    from reolink_mcp.config import load_config
+    os.environ["REOLINK_USERNAME"] = "admin"
+    os.environ["REOLINK_PASSWORD"] = "pass"
+    os.environ["REOLINK_HOST"] = "10.0.0.1"
+    os.environ["REOLINK_PORT"] = "9000"
+    os.environ["REOLINK_HTTP_PORT"] = "80"
+    config = load_config()
+    assert config.http_port == 80
+    # REOLINK_PORT applies first; http_port is fallback only
+    assert config.targets[0].port == 9000
+
+
+def test_config_http_port_explicit_host_port_wins(clear_env):
+    """host:port in REOLINK_IPS beats both REOLINK_PORT and REOLINK_HTTP_PORT."""
+    from reolink_mcp.config import load_config
+    os.environ["REOLINK_USERNAME"] = "admin"
+    os.environ["REOLINK_PASSWORD"] = "pass"
+    os.environ["REOLINK_IPS"] = "10.0.0.1:554"
+    os.environ["REOLINK_PORT"] = "9000"
+    os.environ["REOLINK_HTTP_PORT"] = "80"
+    config = load_config()
+    assert len(config.targets) == 1
+    assert config.targets[0].port == 554  # explicit wins
+
+
+def test_server_build_no_device_contact():
+    """Server build must not construct any Host objects or connect to devices."""
+    import asyncio
+    import reolink_aio.api
+    from unittest.mock import patch
+
+    class _Raiser:
+        def __init__(self, *args, **kwargs):
+            raise RuntimeError("Host constructed at server-build time")
+
+    with patch.object(reolink_aio.api, "Host", _Raiser):
+        from reolink_mcp.config import Config, DeviceTarget
+        from reolink_mcp.server import build_server
+
+        config = Config(username="admin", password="pass", targets=[DeviceTarget(host="10.0.0.1")])
+        mcp = build_server(config)
+        # list_tools never touches devices
+        tools = asyncio.run(mcp.list_tools())
+        assert len(tools) == 6
+
+
 # ── Catalog ─────────────────────────────────────────────────────────────
 
 def test_tool_registry():

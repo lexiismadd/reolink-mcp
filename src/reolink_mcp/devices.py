@@ -119,6 +119,7 @@ class DeviceManager:
 
     def __init__(self, config: Config) -> None:
         self.config = config
+        self.http_port = config.http_port
         self._cache: dict[str, DeviceContext] = {}
 
     # ------------------------------------------------------------------

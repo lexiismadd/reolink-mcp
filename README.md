@@ -32,8 +32,9 @@ docker run -e REOLINK_USERNAME=admin -e REOLINK_PASSWORD=your_password -e REOLIN
 | `REOLINK_USERNAME` | Device username | Required |
 | `REOLINK_PASSWORD` | Device password | Required |
 | `REOLINK_HOST` | IP or `host:port` | Required |
-| `REOLINK_HOSTS` | Comma-separated list of hosts | |
+| `REOLINK_HOSTS` / `REOLINK_IPS` | Single IP, JSON array, or comma-separated list | |
 | `REOLINK_PORT` | Default port for all hosts | |
+| `REOLINK_HTTP_PORT` | HTTP/web-API port; fallback default when no explicit port is given | |
 | `REOLINK_BC_PORT` | Baichuan port | 9000 |
 | `REOLINK_STREAM` | Default stream (`main` or `sub`) | `sub` |
 | `REOLINK_MCP_TOOL_MODE` | `meta` or `direct` | `meta` |

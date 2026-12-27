@@ -16,6 +16,10 @@ REOLINK_HOST / REOLINK_HOSTS / REOLINK_IPS
 REOLINK_PORT / REOLINK_PORTS
     Optional single port, or a list of ports applied positionally to the host
     list. When omitted, reolink-aio performs its own port discovery.
+REOLINK_HTTP_PORT
+    The camera's HTTP (web UI / API) port, conventionally ``80``. Used as the
+    last-resort default port for hosts that declare no port of their own and
+    received none from ``REOLINK_PORT``/``REOLINK_PORTS``.
 REOLINK_BC_PORT
     Optional Baichuan port for battery cameras reached through a hub.
 REOLINK_HTTPS
@@ -99,6 +103,7 @@ class Config:
     password: str
     targets: list[DeviceTarget] = field(default_factory=list)
     bc_port: int = 9000
+    http_port: int | None = None
     use_https: bool | None = None
     timeout: int = DEFAULT_TIMEOUT
     stream: str = DEFAULT_STREAM
@@ -198,6 +203,15 @@ def load_config(env: dict[str, str] | None = None) -> Config:
     if len(targets) == 1 and targets[0].port is None and port_list:
         targets[0].port = port_list[0]
 
+    # REOLINK_HTTP_PORT (the camera's HTTP/web-API port, conventionally 80) is
+    # the last-resort default for hosts that declare no port of their own and
+    # got none from REOLINK_PORT/REOLINK_PORTS.
+    http_port = _parse_port(_first_env("REOLINK_HTTP_PORT"))
+    if http_port is not None:
+        for target in targets:
+            if target.port is None:
+                target.port = http_port
+
     bc_port = _parse_port(_first_env("REOLINK_BC_PORT")) or 9000
     use_https = _parse_bool(_first_env("REOLINK_HTTPS"), default=None)
 
@@ -218,6 +232,7 @@ def load_config(env: dict[str, str] | None = None) -> Config:
         password=password,
         targets=targets,
         bc_port=bc_port,
+        http_port=http_port,
         use_https=use_https,
         timeout=timeout,
         stream=stream,

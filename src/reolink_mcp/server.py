@@ -93,6 +93,7 @@ def build_server(config: Config) -> FastMCP:
             "default_stream": config.stream,
             "timeout_seconds": config.timeout,
             "bc_port": config.bc_port,
+            "http_port": config.http_port,
             "available_tool_count": len(catalog.TOOLS),
             "device_contact": "on-demand only (no polling, no push subscription)",
         }
