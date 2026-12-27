@@ -15,6 +15,7 @@ from __future__ import annotations
 
 import base64
 import logging
+import os
 import re
 from datetime import datetime, timedelta, timezone
 from typing import Any
@@ -1014,9 +1015,96 @@ _register(
 )
 
 
-# =========================================================================
-# Progressive-disclosure meta-tools
-# =========================================================================
+# ---------------------------------------------------------------------------
+# Explicit AC aliases: pull_recordings, control_hub
+# ---------------------------------------------------------------------------
+
+async def _handle_pull_recordings(devmgr: DeviceManager, host: str, channel: int = 0, since: str | None = None, until: str | None = None, file_name: str | None = None, output_dir: str | None = None, stream: str | None = None, **_: Any) -> dict:
+    """Download a recording clip and write it to a local file.
+
+    Uses recording_download under the hood for both NVR (via time window) and
+    standalone cameras (via file_name or auto-search). Saves the raw .ts file
+    to *output_dir* (default: working directory) and returns the absolute path.
+    """
+    import base64
+    # Reuse the download handler to get the bytes
+    from reolink_mcp.catalog import _handle_download_recording
+    args = {"host": host, "channel": channel, "stream": stream, "start_time": since, "end_time": until}
+    if file_name:
+        args["file_name"] = file_name
+    result = await _handle_download_recording(devmgr, **args)
+    if isinstance(result, dict) and "error" in result:
+        return result
+    b64 = result.get("content_b64", "")
+    if not b64:
+        return {"error": "No recording data returned by device.", "result": result}
+    data = base64.b64decode(b64)
+    out_dir = output_dir or os.getcwd()
+    os.makedirs(out_dir, exist_ok=True)
+    out_path = os.path.join(out_dir, result.get("file_name", f"recording_{host}_ch{channel}.ts"))
+    with open(out_path, "wb") as f:
+        f.write(data)
+    return {"ok": True, "host": host, "channel": channel, "file": out_path, "bytes": len(data)}
+
+
+_register(
+    "pull_recordings",
+    "Download a recording clip to a local file. On NVR/hub, provide since/until ISO timestamps. "
+    "On standalone cameras, provide file_name from recording_search, or omit for auto-search (last hour). "
+    "Use output_dir to control where the file lands.",
+    {
+        "type": "object",
+        "properties": {
+            "host": {"type": "string"},
+            "channel": {"type": "integer", "default": 0},
+            "since": {"type": "string", "description": "Start of time window as ISO timestamp (required for NVR/hub)"},
+            "until": {"type": "string", "description": "End of time window as ISO timestamp (required for NVR/hub)"},
+            "file_name": {"type": "string", "description": "Specific file_name from recording_search (standalone cameras)"},
+            "output_dir": {"type": "string", "description": "Directory to save the file (default: CWD)"},
+            "stream": {"type": "string", "enum": ["main", "sub"]},
+        },
+        "required": ["host"],
+    },
+    _handle_pull_recordings,
+    category="recordings",
+)
+
+
+async def _handle_control_hub(devmgr: DeviceManager, host: str, action: str, **kw: Any) -> dict:
+    """Dispatch hub-level actions: 'reboot', 'hub_audio', 'ntp_sync'."""
+    for key in ("_", "host", "action"):
+        kw.pop(key, None)
+    if action == "reboot":
+        from reolink_mcp.catalog import _handle_hub_control
+        return await _handle_hub_control(devmgr, host=host, action="reboot")
+    if action == "hub_audio":
+        from reolink_mcp.catalog import _handle_hub_settings
+        return await _handle_hub_settings(devmgr, host=host, **kw)
+    if action == "ntp_sync":
+        from reolink_mcp.catalog import _handle_ntp
+        return await _handle_ntp(devmgr, host=host, sync=True)
+    return {"error": f"Unknown action {action!r}. Supported: reboot, hub_audio, ntp_sync."}
+
+
+_register(
+    "control_hub",
+    "Hub-level control actions: 'reboot' (restart the hub), 'hub_audio' (set volumes/tones — see hub_settings), "
+    "'ntp_sync' (sync device clock via NTP).",
+    {
+        "type": "object",
+        "properties": {
+            "host": {"type": "string"},
+            "action": {"type": "string", "enum": ["reboot", "hub_audio", "ntp_sync"]},
+            "alarm_volume": {"type": "integer", "description": "For action=hub_audio: 0-100"},
+            "message_volume": {"type": "integer", "description": "For action=hub_audio: 0-100"},
+            "alarm_tone_id": {"type": "integer", "description": "For action=hub_audio"},
+            "visitor_tone_id": {"type": "integer", "description": "For action=hub_audio (doorbell)"},
+        },
+        "required": ["host", "action"],
+    },
+    _handle_control_hub,
+    category="hub",
+)
 
 CATEGORIES: list[str] = []
 _CAT_INDEX: dict[str, list[str]] = {}

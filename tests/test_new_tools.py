@@ -86,3 +86,53 @@ async def test_device_reboot(devmgr):
     with patch.object(DeviceManager, "connect", return_value=FakeHost()):
         res = await _handle_call_tool(devmgr, "device_control", {"host": "10.0.0.1", "action": "reboot"})
         assert res["ok"] is True
+
+async def test_pull_recordings(tmp_path, devmgr):
+    start = datetime.now(timezone.utc)
+    end = start + timedelta(minutes=5)
+
+    class MockDownload:
+        def __init__(self):
+            self.stream = AsyncMock()
+            self.stream.read.return_value = b"videofilexx"
+            self.filename = "clip.ts"
+            self.close = MagicMock()
+
+    class FakeHost:
+        is_nvr = True; is_hub = True
+        async def download_vod(self, **kw): return MockDownload()
+        async def __aenter__(self): return self
+        async def __aexit__(self, *a): pass
+
+    with patch.object(DeviceManager, "connect", return_value=FakeHost()):
+        res = await _handle_call_tool(devmgr, "pull_recordings", {
+            "host": "10.0.0.1",
+            "since": start.isoformat(),
+            "until": end.isoformat(),
+            "output_dir": str(tmp_path),
+        })
+        assert res["ok"] is True
+        assert res["bytes"] == 11
+        with open(res["file"], "rb") as f:
+            assert f.read() == b"videofilexx"
+
+async def test_control_hub_reboot(devmgr):
+    class FakeHost:
+        is_hub = True
+        async def reboot(self): pass
+        async def __aenter__(self): return self
+        async def __aexit__(self, *a): pass
+
+    with patch.object(DeviceManager, "connect", return_value=FakeHost()):
+        res = await _handle_call_tool(devmgr, "control_hub", {"host": "10.0.0.1", "action": "reboot"})
+        assert res["ok"] is True
+
+async def test_control_hub_unknown(devmgr):
+    class FakeHost:
+        is_hub = True
+        async def __aenter__(self): return self
+        async def __aexit__(self, *a): pass
+
+    with patch.object(DeviceManager, "connect", return_value=FakeHost()):
+        res = await _handle_call_tool(devmgr, "control_hub", {"host": "10.0.0.1", "action": "bogus"})
+        assert "error" in res
