@@ -11,11 +11,12 @@ import logging
 import os
 import sys
 from typing import Any
+from urllib.parse import parse_qs
 
 from mcp.server.fastmcp import FastMCP
 
 from . import catalog
-from .config import Config, load_config
+from .config import Config, ConfigError, load_config
 from .devices import DeviceManager
 
 _LOGGER = logging.getLogger("reolink_mcp")
@@ -124,6 +125,72 @@ def _run_http_transport(mcp: FastMCP, transport: str, host: str, port: int) -> N
     anyio.run(uvicorn.Server(config).serve)
 
 
+def _presented_api_key(headers, url) -> str | None:
+    """Extract the API key an HTTP client presented, if any.
+
+    Accepts ``Authorization: Bearer <key>`` (case-insensitive scheme) or
+    ``X-API-Key: <key>``. A ``?api_key=`` query parameter is also honoured,
+    which some MCP clients use because they cannot set custom headers.
+    """
+
+    auth = headers.get("authorization")
+    if auth:
+        parts = auth.strip().split(None, 1)
+        if len(parts) == 2 and parts[0].lower() == "bearer":
+            return parts[1].strip()
+    header_key = headers.get("x-api-key")
+    if header_key:
+        return header_key.strip() or None
+    query = getattr(url, "query", "") or ""
+    if query:
+        values = parse_qs(query).get("api_key") or []
+        if values and values[0].strip():
+            return values[0].strip()
+    return None
+
+
+def _apply_api_key_auth(mcp: FastMCP, config: Config, transport: str) -> None:
+    """Wrap the mounted HTTP app so unauthenticated requests get 401.
+
+    Only applied when an API key is configured. The check runs before any MCP
+    handling, so a rejected request never reaches a tool. Key comparison is
+    constant time (see :meth:`Config.authorize`).
+    """
+
+    if not config.requires_auth:
+        return
+
+    from starlette.middleware.base import BaseHTTPMiddleware
+    from starlette.responses import JSONResponse
+
+    original_app = mcp.sse_app if transport == "sse" else mcp.streamable_http_app
+
+    def guarded_app(*args, **kwargs):
+        app = original_app(*args, **kwargs)
+
+        async def dispatch(request, call_next):
+            presented = _presented_api_key(request.headers, request.url)
+            if not config.authorize(presented):
+                _LOGGER.warning(
+                    "Rejected %s request to %s without a valid API key.",
+                    transport,
+                    request.url.path,
+                )
+                return JSONResponse(
+                    {"error": "unauthorized", "detail": "A valid API key is required."},
+                    status_code=401,
+                    headers={"WWW-Authenticate": "Bearer"},
+                )
+            return await call_next(request)
+
+        return BaseHTTPMiddleware(app=app, dispatch=dispatch)
+
+    if transport == "sse":
+        mcp.sse_app = guarded_app  # type: ignore[method-assign]
+    else:
+        mcp.streamable_http_app = guarded_app  # type: ignore[method-assign]
+
+
 def build_server(config: Config) -> FastMCP:
     """Create the FastMCP server with the requested tool exposure mode."""
 
@@ -168,6 +235,7 @@ def build_server(config: Config) -> FastMCP:
             "timeout_seconds": config.timeout,
             "bc_port": config.bc_port,
             "http_port": config.http_port,
+            "api_key_required": config.requires_auth,
             "available_tool_count": len(catalog.TOOLS),
             "device_contact": "on-demand only (no polling, no push subscription)",
         }
@@ -263,13 +331,19 @@ def main() -> None:
             print(f"[{SERVER_NAME}] {exc}", file=sys.stderr, flush=True)
             raise SystemExit(2) from exc
         scheme = "https" if tls else "http"
+        if config.requires_auth:
+            auth_note = "API key auth enabled"
+        else:
+            auth_note = "no API key set, requests are NOT authenticated"
         print(
             f"[{SERVER_NAME}] Serving {transport} on {host}:{port} "
             f"({scheme}://{host}:{port}{'/sse' if transport == 'sse' else '/mcp'}"
+            f"; {auth_note}"
             f"; {'TLS enabled' if tls else 'plaintext, terminate TLS at a proxy if exposed'}).",
             file=sys.stderr,
             flush=True,
         )
+        _apply_api_key_auth(mcp, config, transport)
         _run_http_transport(mcp, transport, host, port)
     else:
         print(

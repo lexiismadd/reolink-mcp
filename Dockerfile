@@ -85,6 +85,10 @@ ENV PYTHONUNBUFFERED=1 \
 #   REOLINK_MCP_TLS_CERT   PEM cert chain  ┐ both set = serve HTTPS natively
 #   REOLINK_MCP_TLS_KEY    PEM private key ┘ (must be readable by the reolink user)
 #   REOLINK_MCP_TLS_KEY_PASSWORD  passphrase for an encrypted private key
+#   REOLINK_MCP_API_KEY    optional shared API key for the HTTP transports.
+#                          Clients send it as Authorization: Bearer <key> or
+#                          X-API-Key: <key>; requests without a valid key are
+#                          rejected with 401. stdio transport is unaffected.
 #   REOLINK_MCP_LOG_LEVEL DEBUG|INFO|WARNING|ERROR|CRITICAL
 
 ENTRYPOINT ["reolink-mcp"]
