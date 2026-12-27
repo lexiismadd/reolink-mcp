@@ -609,10 +609,19 @@ async def _handle_download_recording(devmgr: DeviceManager, host: str, file_name
 
         if is_nvr:
             if not start_time or not end_time:
-                raise DeviceError("NVR download requires start_time and end_time ISO timestamps.")
-            start_dt = datetime.fromisoformat(start_time).astimezone(_UTC)
-            end_dt = datetime.fromisoformat(end_time).astimezone(_UTC)
-            # NVR download needs compact string format
+                raise DeviceError(
+                    "NVR/hub download requires start_time and end_time ISO timestamps. "
+                    "Use recording_search first to see which clips exist."
+                )
+            start_dt = datetime.fromisoformat(start_time)
+            if start_dt.tzinfo is None:
+                start_dt = start_dt.replace(tzinfo=_UTC)
+            end_dt = datetime.fromisoformat(end_time)
+            if end_dt.tzinfo is None:
+                end_dt = end_dt.replace(tzinfo=_UTC)
+            if start_dt >= end_dt:
+                raise DeviceError("start_time must be earlier than end_time.")
+            # NVR download needs the compact 'YYYYmmddHHMMSS' format
             download = await h.download_vod(
                 filename="", wanted_filename=f"reolink_{host}_ch{ch}.ts",
                 start_time=_to_compact(start_dt), end_time=_to_compact(end_dt),
@@ -620,20 +629,25 @@ async def _handle_download_recording(devmgr: DeviceManager, host: str, file_name
             )
         else:
             if not file_name:
-                # Time-based search then download first result
-                start_dt, end_dt = _parse_time_window(start_time, end_time, minutes=10 if not start_time else None, hours=1)
+                # Time-based search, then download the first matching clip.
+                start_dt, end_dt = _parse_time_window(since=start_time, until=end_time, hours=1)
                 _, files = await h.request_vod_files(ch, start_dt, end_dt, stream=st)
                 if not files:
-                    raise DeviceError("No recordings found in the given time window.")
+                    raise DeviceError(
+                        f"No recordings found on {host} channel {ch} between "
+                        f"{start_dt.isoformat()} and {end_dt.isoformat()}."
+                    )
                 file_name = files[0].file_name
 
             download = await h.download_vod(
-                filename=file_name, wanted_filename=f"reolink_{host}_ch{ch}_{file_name}",
+                filename=file_name, wanted_filename=f"reolink_{host}_ch{ch}_{file_name}".replace("/", "_"),
                 stream=st,
             )
 
-        data = await download.stream.read()
-        download.close()
+        try:
+            data = await download.stream.read()
+        finally:
+            download.close()
 
         return {
             "host": host, "channel": ch,
@@ -662,6 +676,341 @@ _register(
     },
     _handle_download_recording,
     category="recordings",
+)
+
+
+# ---------------------------------------------------------------------------
+# Hub control
+# ---------------------------------------------------------------------------
+
+async def _handle_hub_settings(devmgr: DeviceManager, host: str, alarm_volume: int | None = None, message_volume: int | None = None, alarm_tone_id: int | None = None, visitor_tone_id: int | None = None, **_: Any) -> dict:
+    """Read or set hub-level audio settings (volumes, tones)."""
+    async with devmgr.session(host) as h:
+        if not bool(h.is_hub):
+            raise DeviceError(f"{host} is not a Home Hub; hub settings do not apply.")
+        ch = h.channels[0] if h.channels else 0
+        if all(v is None for v in (alarm_volume, message_volume, alarm_tone_id, visitor_tone_id)):
+            return {
+                "host": host,
+                "alarm_volume": getattr(h, "alarm_volume", None),
+                "message_volume": getattr(h, "message_volume", None),
+                "alarm_tone_id": h.hub_alarm_tone_id(ch) if hasattr(h, "hub_alarm_tone_id") else None,
+                "visitor_tone_id": h.hub_visitor_tone_id(ch) if hasattr(h, "hub_visitor_tone_id") else None,
+                "chimes": [
+                    {"id": getattr(c, "id", None), "name": getattr(c, "name", None)}
+                    for c in (h.chime_list if hasattr(h, "chime_list") else [])
+                ],
+            }
+        await h.set_hub_audio(
+            channel=ch,
+            alarm_volume=alarm_volume,
+            message_volume=message_volume,
+            alarm_tone_id=alarm_tone_id,
+            visitor_tone_id=visitor_tone_id,
+        )
+        return {"ok": True, "host": host, "updated": {
+            "alarm_volume": alarm_volume, "message_volume": message_volume,
+            "alarm_tone_id": alarm_tone_id, "visitor_tone_id": visitor_tone_id,
+        }}
+
+
+_register(
+    "hub_settings",
+    "Read or configure Home Hub audio: alarm volume, message volume and ring tones "
+    "(tone ids: -1=alarm, 0-9 named tones). Omit parameters to read the current state.",
+    {
+        "type": "object",
+        "properties": {
+            "host": {"type": "string"},
+            "alarm_volume": {"type": "integer", "description": "0-100"},
+            "message_volume": {"type": "integer", "description": "0-100"},
+            "alarm_tone_id": {"type": "integer", "description": "Ring tone id (0-9, see reolink_aio HubToneEnum; -1 = alarm)"},
+            "visitor_tone_id": {"type": "integer", "description": "Visitor ring tone id (doorbell only)"},
+        },
+        "required": ["host"],
+    },
+    _handle_hub_settings,
+    category="hub",
+)
+
+async def _handle_hub_control(devmgr: DeviceManager, host: str, action: str, **_: Any) -> dict:
+    """Reboot a device (hub/NVR/camera)."""
+    async with devmgr.session(host) as h:
+        if action == "reboot":
+            await h.reboot()
+            return {"ok": True, "host": host, "action": "reboot initiated", "note": "The device will drop offline for a minute or two."}
+        raise DeviceError(f"Unknown action {action!r}. Supported: reboot.")
+
+
+_register(
+    "device_control",
+    "Device-level system actions. Actions: reboot (works on hub, NVR or camera; channel omitted reboots the host itself).",
+    {
+        "type": "object",
+        "properties": {
+            "host": {"type": "string"},
+            "action": {"type": "string", "enum": ["reboot"]},
+        },
+        "required": ["host", "action"],
+    },
+    _handle_hub_control,
+    category="hub",
+)
+
+
+# ---------------------------------------------------------------------------
+# Detection state & sensitivity
+# ---------------------------------------------------------------------------
+
+async def _handle_ai_state(devmgr: DeviceManager, host: str, channel: int = 0, **_: Any) -> dict:
+    async with devmgr.session(host) as h:
+        state = None
+        try:
+            state = await h.get_ai_state(channel)
+        except Exception:
+            state = None
+        try:
+            types = h.ai_supported_types(channel)
+        except Exception:
+            types = []
+        result: dict[str, Any] = {"host": host, "channel": channel, "ai_detected": state or {}}
+        if types:
+            result["supported_types"] = types
+        try:
+            result["motion_detected"] = bool(h.motion_detected(channel))
+        except Exception:
+            pass
+        try:
+            result["visitor_detected"] = bool(h.visitor_detected(channel))
+        except Exception:
+            pass
+        return result
+
+
+_register(
+    "camera_ai_state",
+    "Read the current AI detection state (person, vehicle, animal, etc.) and whether motion or a visitor is detected right now.",
+    {"type": "object", "properties": {"host": {"type": "string"}, "channel": {"type": "integer", "default": 0}}, "required": ["host"]},
+    _handle_ai_state,
+    category="detection",
+)
+
+async def _handle_ai_sensitivity(devmgr: DeviceManager, host: str, channel: int = 0, ai_type: str | None = None, sensitivity: int | None = None, **_: Any) -> dict:
+    async with devmgr.session(host) as h:
+        if ai_type is None:
+            return {"host": host, "channel": channel, "error": "Provide ai_type (e.g. 'person', 'vehicle', 'animal'). Use camera_ai_state to list supported types."}
+        if sensitivity is None:
+            return {
+                "host": host, "channel": channel, "ai_type": ai_type,
+                "sensitivity": h.ai_sensitivity(channel, ai_type),
+            }
+        await h.set_ai_sensitivity(channel, ai_type, sensitivity)
+        return {"ok": True, "host": host, "channel": channel, "ai_type": ai_type, "sensitivity": sensitivity}
+
+
+_register(
+    "camera_ai_sensitivity",
+    "Read or set AI detection sensitivity (1-100) for one object type such as person, vehicle or animal.",
+    {
+        "type": "object",
+        "properties": {
+            "host": {"type": "string"},
+            "channel": {"type": "integer", "default": 0},
+            "ai_type": {"type": "string", "description": "Object type, e.g. person, vehicle, animal"},
+            "sensitivity": {"type": "integer", "description": "1-100 (omit to read)"},
+        },
+        "required": ["host", "ai_type"],
+    },
+    _handle_ai_sensitivity,
+    category="detection",
+)
+
+async def _handle_md_sensitivity(devmgr: DeviceManager, host: str, channel: int = 0, sensitivity: int | None = None, **_: Any) -> dict:
+    async with devmgr.session(host) as h:
+        if sensitivity is None:
+            return {"host": host, "channel": channel, "md_sensitivity": h.md_sensitivity(channel)}
+        await h.set_md_sensitivity(channel, sensitivity)
+        return {"ok": True, "host": host, "channel": channel, "md_sensitivity": sensitivity}
+
+
+_register(
+    "camera_motion_sensitivity",
+    "Read or set classic motion-detection sensitivity (typically 1-100).",
+    {
+        "type": "object",
+        "properties": {
+            "host": {"type": "string"},
+            "channel": {"type": "integer", "default": 0},
+            "sensitivity": {"type": "integer", "description": "Omit to read current value"},
+        },
+        "required": ["host"],
+    },
+    _handle_md_sensitivity,
+    category="detection",
+)
+
+
+# ---------------------------------------------------------------------------
+# System: notifications, time, firmware
+# ---------------------------------------------------------------------------
+
+async def _handle_notification_channels(devmgr: DeviceManager, host: str, channel: int | None = None, kind: str = "push", enable: bool | None = None, **_: Any) -> dict:
+    async with devmgr.session(host) as h:
+        target = f"{host}" + (f"/ch{channel}" if channel is not None else "")
+        getters = {
+            "push": lambda: h.push_enabled(channel),
+            "email": lambda: h.email_enabled(channel),
+            "ftp": lambda: h.ftp_enabled(channel),
+            "buzzer": lambda: h.buzzer_enabled(channel),
+            "audio_alarm": lambda: h.audio_alarm_enabled(channel) if channel is not None else None,
+        }
+        setters = {
+            "push": h.set_push,
+            "email": h.set_email,
+            "ftp": h.set_ftp,
+            "buzzer": h.set_buzzer,
+            "audio_alarm": h.set_audio_alarm,
+        }
+        if kind not in getters:
+            raise DeviceError(f"Unknown notification kind {kind!r}. Supported: {', '.join(getters)}.")
+        if enable is None:
+            current = getters[kind]()
+            return {"host": host, "channel": channel, "kind": kind, "enabled": bool(current) if current is not None else None}
+        if kind == "audio_alarm" and channel is None:
+            raise DeviceError("audio_alarm requires a channel.")
+        await setters[kind](channel, enable)
+        return {"ok": True, "host": host, "channel": channel, "kind": kind, "enabled": enable}
+
+
+_register(
+    "camera_notifications",
+    "Read or toggle notification outputs: push, email, ftp, buzzer or audio_alarm. Omit channel for device-level settings.",
+    {
+        "type": "object",
+        "properties": {
+            "host": {"type": "string"},
+            "channel": {"type": "integer", "description": "Omit for device-level setting"},
+            "kind": {"type": "string", "enum": ["push", "email", "ftp", "buzzer", "audio_alarm"], "default": "push"},
+            "enable": {"type": "boolean", "description": "Omit to read current state"},
+        },
+        "required": ["host", "kind"],
+    },
+    _handle_notification_channels,
+    category="system",
+)
+
+async def _handle_system_info(devmgr: DeviceManager, host: str, **_: Any) -> dict:
+    async with devmgr.session(host) as h:
+        info: dict[str, Any] = {
+            "host": host,
+            "device_time": h.time().isoformat() if h.time() else None,
+            "timezone": str(h.timezone()) if h.timezone() else None,
+        }
+        for attr, key in (("cpu_usage", "cpu_usage_pct"), ("hardware_version", "hardware_version"), ("onvif_enabled", "onvif_enabled"), ("onvif_port", "onvif_port"), ("rtsp_port", "rtsp_port")):
+            try:
+                value = getattr(h, attr)
+                info[key] = value() if callable(value) else value
+            except Exception:
+                info[key] = None
+        if h.is_battery:
+            batteries = []
+            for ch in sorted({int(c) for c in h.channels}):
+                try:
+                    batteries.append({
+                        "channel": ch,
+                        "battery_pct": h.battery_percentage(ch),
+                        "status": h.battery_status(ch),
+                        "wifi_signal": h.wifi_signal(ch),
+                    })
+                except Exception:
+                    continue
+            info["batteries"] = batteries
+        return info
+
+
+_register(
+    "device_system_info",
+    "Device time, CPU usage, ONVIF/RTSP ports and (for battery cameras) battery and Wi-Fi levels.",
+    {"type": "object", "properties": {"host": {"type": "string"}}, "required": ["host"]},
+    _handle_system_info,
+    category="system",
+)
+
+async def _handle_ntp(devmgr: DeviceManager, host: str, sync: bool = False, server: str | None = None, **_: Any) -> dict:
+    async with devmgr.session(host) as h:
+        if sync:
+            await h.sync_ntp()
+            return {"ok": True, "host": host, "action": "ntp sync"}
+        if server is not None:
+            await h.set_ntp(server=server)
+            return {"ok": True, "host": host, "action": "ntp configured", "server": server}
+        return {"host": host, "device_time": h.time().isoformat() if h.time() else None, "timezone": str(h.timezone()) if h.timezone() else None}
+
+
+_register(
+    "device_time_ntp",
+    "Sync the device clock with NTP now (sync=true) or set the NTP server. Without parameters, reports device time/timezone.",
+    {
+        "type": "object",
+        "properties": {
+            "host": {"type": "string"},
+            "sync": {"type": "boolean", "default": False},
+            "server": {"type": "string", "description": "NTP server address to configure"},
+        },
+        "required": ["host"],
+    },
+    _handle_ntp,
+    category="system",
+)
+
+async def _handle_firmware(devmgr: DeviceManager, host: str, update: bool = False, **_: Any) -> dict:
+    async with devmgr.session(host) as h:
+        if update:
+            await h.update_firmware()
+            return {"ok": True, "host": host, "action": "firmware update started", "note": "Do not power off the device."}
+        available = h.firmware_update_available()
+        if hasattr(available, "firmware_version"):
+            return {"host": host, "update_available": True, "new_version": str(available)}
+        return {"host": host, "update_available": False, "detail": str(available) if available else None}
+
+
+_register(
+    "device_firmware",
+    "Check for firmware updates (default) or start a firmware update (update=true).",
+    {
+        "type": "object",
+        "properties": {"host": {"type": "string"}, "update": {"type": "boolean", "default": False}},
+        "required": ["host"],
+    },
+    _handle_firmware,
+    category="system",
+)
+
+
+# ---------------------------------------------------------------------------
+# ONVIF / protocol endpoints
+# ---------------------------------------------------------------------------
+
+async def _handle_onvif_info(devmgr: DeviceManager, host: str, **_: Any) -> dict:
+    async with devmgr.session(host) as h:
+        return {
+            "host": host,
+            "onvif_enabled": bool(h.onvif_enabled) if h.onvif_enabled is not None else None,
+            "onvif_port": h.onvif_port,
+            "rtsp_enabled": bool(h.rtsp_enabled) if hasattr(h, "rtsp_enabled") and h.rtsp_enabled is not None else None,
+            "rtsp_port": h.rtsp_port,
+            "rtmp_port": h.rtmp_port,
+            "onvif_url": f"http://{h.host}:{h.onvif_port}/onvif/device_service" if h.onvif_port else None,
+            "rtsp_url_template": f"rtsp://{h.host}:{h.rtsp_port}/<channel>/<stream>" if h.rtsp_port else None,
+        }
+
+
+_register(
+    "device_onvif_info",
+    "Report ONVIF and RTSP endpoint configuration for a device (ports, service URL).",
+    {"type": "object", "properties": {"host": {"type": "string"}}, "required": ["host"]},
+    _handle_onvif_info,
+    category="system",
 )
 
 

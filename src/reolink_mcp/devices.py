@@ -44,6 +44,7 @@ _INTERESTING_CAPABILITIES = (
     "ptz_guard",
     "ptz_patrol",
     "ptz_preset",
+    "hub_audio",
     "auto_track",
     "privacy_mask",
     "ir_light",
