@@ -2,8 +2,8 @@
 
 An MCP (Model Context Protocol) server for Reolink cameras, Home Hubs and NVRs,
 built on [`reolink-aio`](https://pypi.org/project/reolink-aio/). It exposes
-Reolink device controls — snapshots, PTZ, sirens, spotlights, recording search
-and download, hub settings and more — to any MCP client such as Claude Desktop,
+Reolink device controls, snapshots, PTZ, sirens, spotlights, recording search
+and download, hub settings and more, to any MCP client such as Claude Desktop,
 an IDE assistant, or the MCP Inspector.
 
 All device access is strictly **on demand**: the server opens no sockets at
@@ -11,41 +11,9 @@ start-up, runs no timers and never subscribes to push events. A device is
 contacted only while a tool call is in flight, and every session is closed
 again afterwards.
 
-## Why `reolink-aio`
-
-The device layer is built on the
-[`reolink-aio`](https://github.com/starkillerOG/reolink_aio) Python package
-([PyPI](https://pypi.org/project/reolink-aio/)). It was chosen over writing a
-raw Reolink API client because it:
-
-- Speaks the Reolink Baichuan/HTTP API natively, including the quirks of
-  Home Hubs, NVRs and battery cameras (channel routing, `bc_port`, battery
-  channels) that a hand-rolled client gets wrong.
-- Handles port/HTTPS discovery automatically when no explicit port is given.
-- Exposes capability probes (`host.supported(channel, cap)`) so the server can
-  report what a device actually supports rather than guessing.
-- Is async (`asyncio`), matching the MCP server model and letting each tool
-  call open and close its device session cleanly with `async with`.
-
-This decision was made and reviewed in the project's task tracker — see the
-"library choice" task discussion referenced from the parent implementation
-task ([t_37b2f7e4 review handoff](#)) for the accepted design audit.
-
-### Credits
-
-`reolink-aio` is written and maintained by
-[@starkillerOG](https://github.com/starkillerOG)
-([starkillerOG/reolink_aio](https://github.com/starkillerOG/reolink_aio)),
-based on the earlier work of [@fwestenberg](https://github.com/fwestenberg/reolink_dev)
-and the Baichuan protocol work in
-[neolink](https://github.com/QuantumEntangledAndy/neolink)
-(@QuantumEntangledAndy, @thirtythreeforty). This project would not exist
-without it — consider
-[sponsoring the upstream library](https://github.com/sponsors/starkillerOG).
-
 ## Features
 
-- On-demand connection only — no polling, no push subscription
+- On-demand connection only, no polling, no push subscription
 - Progressive tool disclosure: the default `meta` mode exposes a handful of
   meta-tools (`search_tools`, `get_tool_details`, `call_tool`,
   `list_tool_categories`) so the client's context window stays small
@@ -97,7 +65,7 @@ REOLINK_HOST=192.168.1.10 reolink-mcp
 
 ### 2. Multiple devices
 
-`REOLINK_HOSTS` / `REOLINK_IPS` accept three formats — pick whichever suits you:
+`REOLINK_HOSTS` / `REOLINK_IPS` accept three formats, pick whichever suits you:
 
 **Single IP** (simplest; `REOLINK_HOST` and `REOLINK_IPS` behave the same):
 
@@ -118,7 +86,7 @@ REOLINK_HOST=192.168.1.10 reolink-mcp
 ```
 
 Ports per host can be given inline (`192.168.1.12:443`), positionally via
-`REOLINK_PORTS` (or `REOLINK_PORT` for the first host), or left off entirely —
+`REOLINK_PORTS` (or `REOLINK_PORT` for the first host), or left off entirely, 
 `reolink-aio` will discover the port and HTTPS automatically.
 
 ### 3. Non-stdio transports (SSE / HTTP)
@@ -141,7 +109,7 @@ your client at `http://<host>:8000/mcp`.
 
 | Transport | Endpoint path | Notes |
 |---|---|---|
-| `stdio` | — | Default. The client starts the process and speaks MCP over stdin/stdout. |
+| `stdio` | | Default. The client starts the process and speaks MCP over stdin/stdout. |
 | `streamable-http` | `/mcp` | Single endpoint, HTTP POST, with SSE-framed responses. Recommended for remote clients. |
 | `sse` | `/sse` | Legacy two-endpoint transport: `/sse` for the event stream, `/messages/` to post. `/mcp` is **not** served in this mode. |
 
@@ -185,7 +153,7 @@ The endpoint is then `https://<host>:8443/mcp` (or `/sse` in `sse` mode).
 Rules and notes:
 
 - Both `REOLINK_MCP_TLS_CERT` and `REOLINK_MCP_TLS_KEY` must be set. An
-  incomplete pair is a hard error — the server refuses to start rather than
+  incomplete pair is a hard error, the server refuses to start rather than
   silently falling back to plaintext.
 - A missing certificate or key file is also a hard error.
 - `REOLINK_MCP_TLS_KEY_PASSWORD` is passed to the key loader when the private
@@ -217,9 +185,9 @@ docker run --rm -i --env-file .env ghcr.io/lexiismadd/reolink-mcp:latest
 | `REOLINK_USERNAME` | Device account name (usually `admin`; `REOLINK_USER` also accepted) | required |
 | `REOLINK_PASSWORD` | Device account password | required |
 | `REOLINK_HOST` | Single device address, `host` or `host:port` | required (or `REOLINK_HOSTS`) |
-| `REOLINK_HOSTS` / `REOLINK_IPS` | One or more addresses: single IP, JSON array, or comma/semicolon/whitespace-separated list; each entry may carry `:port` | — |
+| `REOLINK_HOSTS` / `REOLINK_IPS` | One or more addresses: single IP, JSON array, or comma/semicolon/whitespace-separated list; each entry may carry `:port` | |
 | `REOLINK_PORT` / `REOLINK_PORTS` | A single default port, or a list applied positionally to the host list | auto-discovered |
-| `REOLINK_HTTP_PORT` | HTTP/web-API port (conventionally 80); last-resort default for hosts with no explicit port | — |
+| `REOLINK_HTTP_PORT` | HTTP/web-API port (conventionally 80); last-resort default for hosts with no explicit port | |
 | `REOLINK_BC_PORT` | Baichuan port for battery cameras reached via a hub | `9000` |
 | `REOLINK_HTTPS` | `1`/`true` to force HTTPS, `0`/`false` to force HTTP | auto |
 | `REOLINK_TIMEOUT` | Per-request HTTP timeout, seconds | `30` |
@@ -229,9 +197,9 @@ docker run --rm -i --env-file .env ghcr.io/lexiismadd/reolink-mcp:latest
 | `REOLINK_MCP_LOG_LEVEL` | `DEBUG`, `INFO`, `WARNING`, `ERROR`, `CRITICAL` | `INFO` |
 | `REOLINK_MCP_HOST` | Bind address for `sse` / `streamable-http` transports | `0.0.0.0` |
 | `REOLINK_MCP_PORT` | Bind port for `sse` / `streamable-http` transports | `8000` |
-| `REOLINK_MCP_TLS_CERT` | PEM certificate chain; enables native HTTPS for the HTTP transports | — |
-| `REOLINK_MCP_TLS_KEY` | PEM private key matching the certificate | — |
-| `REOLINK_MCP_TLS_KEY_PASSWORD` | Passphrase for an encrypted private key | — |
+| `REOLINK_MCP_TLS_CERT` | PEM certificate chain; enables native HTTPS for the HTTP transports | |
+| `REOLINK_MCP_TLS_KEY` | PEM private key matching the certificate | |
+| `REOLINK_MCP_TLS_KEY_PASSWORD` | Passphrase for an encrypted private key | |
 
 ### Worked examples
 
@@ -263,19 +231,19 @@ Meta-tools (always available): `search_tools`, `get_tool_details`,
 
 Device tool categories (discoverable via `search_tools`):
 
-- **Discovery & status** — `device_info`, `storage_status`, `channel_status`,
+- **Discovery & status**, `device_info`, `storage_status`, `channel_status`,
   `device_system_info`, `device_onvif_info`
-- **Live view** — `view_camera_live`, `camera_snapshot`, `camera_stream_url`
-- **PTZ** — `camera_ptz_control`, `camera_ptz_presets`, `camera_ptz_guard`,
+- **Live view**, `view_camera_live`, `camera_snapshot`, `camera_stream_url`
+- **PTZ**, `camera_ptz_control`, `camera_ptz_presets`, `camera_ptz_guard`,
   `camera_auto_tracking`
-- **Lights & audio** — `camera_ir_lights`, `camera_whiteled`,
+- **Lights & audio**, `camera_ir_lights`, `camera_whiteled`,
   `camera_spotlight`, `camera_siren`
-- **Control** — `control_camera`, `camera_motion_detection`,
+- **Control**, `control_camera`, `camera_motion_detection`,
   `camera_recording`, `camera_privacy_mask`, `camera_image_settings`
-- **Detection** — `camera_ai_state`, `camera_ai_sensitivity`,
+- **Detection**, `camera_ai_state`, `camera_ai_sensitivity`,
   `camera_motion_sensitivity`, `camera_notifications`
-- **Recordings** — `pull_recordings`, `recording_search`, `recording_download`
-- **Hub & system** — `control_hub`, `hub_settings`, `device_control`,
+- **Recordings**, `pull_recordings`, `recording_search`, `recording_download`
+- **Hub & system**, `control_hub`, `hub_settings`, `device_control`,
   `device_time_ntp`, `device_firmware`
 
 Set `REOLINK_MCP_TOOL_MODE=direct` to expose all device tools directly in
@@ -304,7 +272,7 @@ To try the HTTP transport instead, start the server on a published port and
 point the Inspector at the URL:
 
 ```bash
-# Terminal 1 — run the server
+# Terminal 1, run the server
 docker run --rm -p 8000:8000 \
   -e REOLINK_USERNAME=admin \
   -e REOLINK_PASSWORD='your_password' \
@@ -312,7 +280,7 @@ docker run --rm -p 8000:8000 \
   -e REOLINK_MCP_TRANSPORT=streamable-http \
   ghcr.io/lexiismadd/reolink-mcp:latest
 
-# Terminal 2 — connect over HTTP
+# Terminal 2, connect over HTTP
 npx @modelcontextprotocol/inspector --transport http --server-url http://127.0.0.1:8000/mcp
 ```
 
@@ -350,7 +318,7 @@ Or, over HTTP, using the URL form (no `command`/`args`):
 }
 ```
 
-### Meta mode (default) — progressive discovery
+### Meta mode (default), progressive discovery
 
 A typical client conversation, one JSON-RPC message per step:
 
@@ -373,7 +341,7 @@ A typical client conversation, one JSON-RPC message per step:
 // → { "ok": true, "file": "/tmp/clips/reolink_192.168.1.10_ch0.ts", "bytes": 482113 }
 ```
 
-### Direct mode — calling a tool outright
+### Direct mode, calling a tool outright
 
 With `REOLINK_MCP_TOOL_MODE=direct` every tool is listed, so a snapshot is a
 single call:
@@ -403,12 +371,12 @@ python scripts/e2e_tools_check.py   # prints "E2E PASS"
 - **Local network only.** Reolink's local API should never be exposed to the
   internet. Run the server on a trusted LAN segment; for the `sse` /
   `streamable-http` transports, publish the port only to networks that need it.
-  The HTTP transports carry **no authentication** — anyone who can reach the
+  The HTTP transports carry **no authentication**, anyone who can reach the
   published port can drive your cameras. Bind with
   `REOLINK_MCP_HOST=127.0.0.1` or firewall the port; do not port-forward it.
 - **Tool mode and blast radius.** The default `meta` mode means the client
   model sees a small search/dispatch surface and must look up each tool's
-  schema before acting — helpful against both context bloat and accidental
+  schema before acting, helpful against both context bloat and accidental
   destructive calls. Destructive actions (`device_control` reboot, firmware
   update, siren) still require an explicit tool call, so gate your client's
   approvals accordingly.
@@ -419,16 +387,16 @@ python scripts/e2e_tools_check.py   # prints "E2E PASS"
 
 | Symptom | Likely cause / fix |
 |---|---|
-| `Tools will report the configuration problem` warning at start-up | One of `REOLINK_USERNAME`, `REOLINK_PASSWORD`, `REOLINK_HOST(S)` is missing or empty. Call the `server_status` tool — it lists exactly which variables are missing. |
+| `Tools will report the configuration problem` warning at start-up | One of `REOLINK_USERNAME`, `REOLINK_PASSWORD`, `REOLINK_HOST(S)` is missing or empty. Call the `server_status` tool, it lists exactly which variables are missing. |
 | `Could not reach <host>` on every tool call | Wrong IP, device powered off, or server not on the same network/VLAN. Ping the camera from the same host running the container. Inside Docker, remember the container's network must reach the device (use `--network host` if in doubt). |
 | `Invalid credentials for <host>` | Wrong username/password. Reolink passwords are case-sensitive; check for quoting issues in the shell (`'your_password'` with special characters). |
-| Connection times out intermittently | Raise `REOLINK_TIMEOUT` (default 30 s). Wi-Fi/battery cameras that are asleep take longer to answer — see `channel_status` for sleeping channels. |
+| Connection times out intermittently | Raise `REOLINK_TIMEOUT` (default 30 s). Wi-Fi/battery cameras that are asleep take longer to answer, see `channel_status` for sleeping channels. |
 | Port/HTTPS auto-discovery picks the wrong scheme | Set `REOLINK_HTTPS=true` (or `false`) explicitly, and/or pin the port with `host:port` in `REOLINK_HOSTS`. |
 | Battery camera channels unreachable through a hub | Check `REOLINK_BC_PORT` matches your hub's Baichuan port (default 9000). |
-| No recordings found on an NVR | Confirm the channel number (`list_devices` / `channel_status`) and widen the search window. NVR downloads require `start_time`/`end_time` ISO timestamps — run `recording_search` first to see what exists. |
-| `Unknown tool` from `call_tool` | Tool names are exact — use `search_tools` to get the right spelling, `get_tool_details` for the schema. |
+| No recordings found on an NVR | Confirm the channel number (`list_devices` / `channel_status`) and widen the search window. NVR downloads require `start_time`/`end_time` ISO timestamps, run `recording_search` first to see what exists. |
+| `Unknown tool` from `call_tool` | Tool names are exact, use `search_tools` to get the right spelling, `get_tool_details` for the schema. |
 | Client shows too many tools / context bloat | Stay on the default `meta` mode instead of `REOLINK_MCP_TOOL_MODE=direct`. |
-| HTTP client can't connect to a published port | The container binds `0.0.0.0:8000` by default — check you published it (`-p 8000:8000`) and used the right path: `/mcp` for `streamable-http`, `/sse` for `sse`. If you set `REOLINK_MCP_HOST=127.0.0.1`, the port is unreachable from outside the container by design; switch back to `0.0.0.0` or use `--network host`. |
+| HTTP client can't connect to a published port | The container binds `0.0.0.0:8000` by default, check you published it (`-p 8000:8000`) and used the right path: `/mcp` for `streamable-http`, `/sse` for `sse`. If you set `REOLINK_MCP_HOST=127.0.0.1`, the port is unreachable from outside the container by design; switch back to `0.0.0.0` or use `--network host`. |
 | Logs go where? | Everything is logged to stderr; stdout is reserved for the stdio transport. Set `REOLINK_MCP_LOG_LEVEL=DEBUG` for connection detail. |
 
 ## Contributing
@@ -436,6 +404,16 @@ python scripts/e2e_tools_check.py   # prints "E2E PASS"
 See [CONTRIBUTING.md](CONTRIBUTING.md) for the development workflow, test
 layout and how CI builds the GHCR image.
 
+## Credits
+
+This server is built on
+[`reolink-aio`](https://github.com/starkillerOG/reolink_aio) by
+[@starkillerOG](https://github.com/starkillerOG),
+based on the earlier work of [@fwestenberg](https://github.com/fwestenberg/reolink_dev)
+and the Baichuan protocol work in
+[neolink](https://github.com/QuantumEntangledAndy/neolink)
+(@QuantumEntangledAndy, @thirtythreeforty).
+
 ## Licence
 
-MIT — see `pyproject.toml`.
+MIT, see `pyproject.toml`.

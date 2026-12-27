@@ -266,7 +266,7 @@ def main() -> None:
         print(
             f"[{SERVER_NAME}] Serving {transport} on {host}:{port} "
             f"({scheme}://{host}:{port}{'/sse' if transport == 'sse' else '/mcp'}"
-            f"; {'TLS enabled' if tls else 'plaintext — terminate TLS at a proxy if exposed'}).",
+            f"; {'TLS enabled' if tls else 'plaintext, terminate TLS at a proxy if exposed'}).",
             file=sys.stderr,
             flush=True,
         )

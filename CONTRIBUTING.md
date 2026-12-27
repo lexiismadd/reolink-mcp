@@ -16,7 +16,7 @@ pip install -e . pytest pytest-asyncio
 src/reolink_mcp/
 ├── __init__.py       # package marker, allows `python -m reolink_mcp.server`
 ├── config.py         # env-var parsing: load_config(), Config dataclass
-├── devices.py        # DeviceManager — on-demand Host lifecycle, DeviceContext
+├── devices.py        # DeviceManager, on-demand Host lifecycle, DeviceContext
 ├── catalog.py        # tool registry (_register, TOOLS dict, all handlers)
 └── server.py         # FastMCP server, main() entry point
 tests/
@@ -32,13 +32,13 @@ scripts/
 pytest -q      # 37 tests, < 2 s
 ```
 
-Tests use mocked or entirely offline fixtures — no real device needed.
+Tests use mocked or entirely offline fixtures, no real device needed.
 
 ## Code conventions
 
 - Python 3.11+, `asyncio`, strict `slots=True` on dataclasses.
 - Every `async with devmgr.session(host)` block opens and closes a device
-  connection — never hold references to `Host` outside a `with`.
+  connection, never hold references to `Host` outside a `with`.
 - Tool handlers live in `catalog.py` and are registered via `_register()`.
   New tools add ~50 lines: one handler function, one `_register()` call.
 - All new env vars go through `config.py` with a fallback and a test.

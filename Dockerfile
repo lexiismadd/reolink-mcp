@@ -1,11 +1,11 @@
 # syntax=docker/dockerfile:1.7
 #
-# reolink-mcp — MCP server for Reolink cameras, Home Hubs and NVRs.
+# reolink-mcp, MCP server for Reolink cameras, Home Hubs and NVRs.
 #
 # Build:
 #   docker build -t reolink-mcp:local .
 #
-# Run (MCP server over stdio — the default transport):
+# Run (MCP server over stdio, the default transport):
 #   docker run --rm -i \
 #     -e REOLINK_USERNAME=admin \
 #     -e REOLINK_PASSWORD='your_password' \
@@ -27,7 +27,7 @@
 #     -e REOLINK_MCP_TRANSPORT=streamable-http \
 #     reolink-mcp:local
 #
-# Never bake credentials into the image — pass them as environment variables
+# Never bake credentials into the image, pass them as environment variables
 # (or a --env-file) at run time.
 
 # ──────────────────────────────── builder ────────────────────────────────
@@ -39,7 +39,7 @@ ENV PIP_DISABLE_PIP_VERSION_CHECK=1 \
 WORKDIR /build
 
 # Non-editable install so the entry point is properly registered.
-# README.md is referenced by pyproject (readme = "README.md") — keep it in the build context.
+# README.md is referenced by pyproject (readme = "README.md"), keep it in the build context.
 COPY pyproject.toml README.md ./
 COPY src/ ./src/
 RUN pip install --no-cache-dir --prefix=/install .
@@ -75,10 +75,10 @@ ENV PYTHONUNBUFFERED=1 \
 #   REOLINK_HTTP_PORT     HTTP/web-API port; fallback default when no explicit port
 #   REOLINK_PORTS         JSON array or list of ports, applied positionally
 #   REOLINK_BC_PORT       Baichuan port for hub/battery channels (default 9000)
-#   REOLINK_HTTPS         true|false — force HTTPS (default: auto)
+#   REOLINK_HTTPS         true|false, force HTTPS (default: auto)
 #   REOLINK_TIMEOUT       per-request timeout seconds (default 30)
 #   REOLINK_STREAM        default stream profile: main|sub (default sub)
-#   REOLINK_MCP_TOOL_MODE meta|direct (default meta — progressive disclosure)
+#   REOLINK_MCP_TOOL_MODE meta|direct (default meta, progressive disclosure)
 #   REOLINK_MCP_TRANSPORT stdio (default) | sse | streamable-http
 #   REOLINK_MCP_HOST       bind address for sse / streamable-http (default 0.0.0.0)
 #   REOLINK_MCP_PORT       bind port for sse / streamable-http (default 8000)

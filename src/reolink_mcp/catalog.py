@@ -1169,7 +1169,7 @@ async def _handle_control_hub(devmgr: DeviceManager, host: str, action: str, **k
 
 _register(
     "control_hub",
-    "Hub-level control actions: 'reboot' (restart the hub), 'hub_audio' (set volumes/tones — see hub_settings), "
+    "Hub-level control actions: 'reboot' (restart the hub), 'hub_audio' (set volumes/tones, see hub_settings), "
     "'ntp_sync' (sync device clock via NTP).",
     {
         "type": "object",
