@@ -4,6 +4,7 @@ import sys
 import pytest
 import tempfile
 import subprocess
+import pathlib
 
 # ── config ──────────────────────────────────────────────────────────────
 
@@ -261,7 +262,7 @@ def test_server_init_stdio():
         stdout=subprocess.PIPE,
         stderr=subprocess.PIPE,
         env=env,
-        cwd="/home/hermes/projects/reolink-mcp",
+        cwd=str(pathlib.Path(__file__).resolve().parent.parent),
     )
 
     def _send(msg):
