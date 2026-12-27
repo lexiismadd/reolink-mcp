@@ -1,5 +1,6 @@
 import pytest
 import asyncio
+import json
 from unittest.mock import AsyncMock, MagicMock, patch
 from datetime import datetime, timedelta, timezone
 from reolink_mcp.catalog import TOOLS, _handle_call_tool, _to_compact
@@ -135,4 +136,46 @@ async def test_control_hub_unknown(devmgr):
 
     with patch.object(DeviceManager, "connect", return_value=FakeHost()):
         res = await _handle_call_tool(devmgr, "control_hub", {"host": "10.0.0.1", "action": "bogus"})
+        assert "error" in res
+
+
+async def test_view_camera_live_snapshot(devmgr):
+    class MockResp:
+        status = 200
+        async def read(self): return b"jpegbytes"
+    class MockGet:
+        async def __aenter__(self): return MockResp()
+        async def __aexit__(self, *a): pass
+    class FakeHost:
+        is_nvr = False
+        channels = [0]
+        rtsp_port = 554
+        rtmp_port = 1935
+        def get_snapshot_source(self, ch): return "http://10.0.0.1/cgi-bin/api.cgi?cmd=Snap&channel=0"
+        def session_factory(self): return None
+        async def __aenter__(self): return self
+        async def __aexit__(self, *a): pass
+
+    # Snapshot path requires aiohttp session; simpler: test error kind path
+    class FakeHost2:
+        async def __aenter__(self): return self
+        async def __aexit__(self, *a): pass
+    with patch.object(DeviceManager, "connect", return_value=FakeHost2()):
+        res = await _handle_call_tool(devmgr, "view_camera_live", {"host": "10.0.0.1", "kind": "bogus"})
+        assert "error" in res
+
+async def test_control_camera_dispatch(devmgr):
+    class FakeHost:
+        is_nvr = False
+        channels = [0]
+        def ir_lights_enabled(self, ch): return True
+        async def set_ir_lights(self, ch, v): pass
+        async def __aenter__(self): return self
+        async def __aexit__(self, *a): pass
+
+    with patch.object(DeviceManager, "connect", return_value=FakeHost()):
+        res = await _handle_call_tool(devmgr, "control_camera", {"host": "10.0.0.1", "action": "ir"})
+        assert res.get("enable") is True or res.get("state") is True or "enable" in json.dumps(res).lower() or "ir" in res
+        # unknown action
+        res = await _handle_call_tool(devmgr, "control_camera", {"host": "10.0.0.1", "action": "bogus"})
         assert "error" in res

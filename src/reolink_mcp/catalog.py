@@ -1016,6 +1016,87 @@ _register(
 
 
 # ---------------------------------------------------------------------------
+# Explicit AC aliases: view_camera_live, control_camera
+# ---------------------------------------------------------------------------
+
+async def _handle_view_camera_live(devmgr: DeviceManager, host: str, channel: int = 0, kind: str = "snapshot", stream: str | None = None, **_: Any) -> dict:
+    """Dispatch live-view requests: 'snapshot' (JPEG b64) or 'stream_url'."""
+    from reolink_mcp.catalog import _handle_snapshot, _handle_stream_url
+    if kind == "snapshot":
+        return await _handle_snapshot(devmgr, host=host, channel=channel)
+    if kind == "stream_url":
+        return await _handle_stream_url(devmgr, host=host, channel=channel, stream=stream)
+    return {"error": f"Unknown kind {kind!r}. Supported: snapshot, stream_url."}
+
+
+_register(
+    "view_camera_live",
+    "Live view of a camera channel. kind=snapshot returns a base64 JPEG image; "
+    "kind=stream_url returns an RTSP/RTMP/FLV URL for ffplay/VLC.",
+    {
+        "type": "object",
+        "properties": {
+            "host": {"type": "string"},
+            "channel": {"type": "integer", "default": 0},
+            "kind": {"type": "string", "enum": ["snapshot", "stream_url"], "default": "snapshot"},
+            "stream": {"type": "string", "enum": ["main", "sub"], "description": "For kind=stream_url"},
+        },
+        "required": ["host"],
+    },
+    _handle_view_camera_live,
+    category="live_view",
+)
+
+
+async def _handle_control_camera(devmgr: DeviceManager, host: str, action: str, channel: int = 0, **kw: Any) -> dict:
+    """Dispatch common camera actions: ptz, ir, whiteled/spotlight, siren, motion, recording, privacy_mask."""
+    from reolink_mcp.catalog import (
+        _handle_ptz_command, _handle_ir_lights, _handle_whiteled, _handle_siren,
+        _handle_motion_detection, _handle_recording, _handle_privacy_mask,
+    )
+    for key in ("_", "host", "action"):
+        kw.pop(key, None)
+    if "state" in kw:
+        kw.setdefault("enable", kw.pop("state"))
+    dispatch = {
+        "ptz": _handle_ptz_command,
+        "ir": _handle_ir_lights,
+        "whiteled": _handle_whiteled,
+        "spotlight": _handle_whiteled,
+        "siren": _handle_siren,
+        "motion_detection": _handle_motion_detection,
+        "recording": _handle_recording,
+        "privacy_mask": _handle_privacy_mask,
+    }
+    if action not in dispatch:
+        return {"error": f"Unknown action {action!r}. Supported: {', '.join(sorted(dispatch))}."}
+    return await dispatch[action](devmgr, host=host, channel=channel, **kw)
+
+
+_register(
+    "control_camera",
+    "General camera control dispatcher. Actions: ptz (command/preset args), ir (state), "
+    "whiteled/spotlight (state, brightness), siren (state), motion_detection (state), "
+    "recording (state), privacy_mask (state).",
+    {
+        "type": "object",
+        "properties": {
+            "host": {"type": "string"},
+            "action": {"type": "string", "enum": ["ptz", "ir", "whiteled", "spotlight", "siren", "motion_detection", "recording", "privacy_mask"]},
+            "channel": {"type": "integer", "default": 0},
+            "command": {"type": "string", "description": "For action=ptz: up/down/left/right/stop/zoominc/zoomdec..."},
+            "preset": {"type": "integer", "description": "For action=ptz: preset number to recall"},
+            "state": {"type": "boolean", "description": "On/off for ir, whiteled, spotlight, siren, motion_detection, recording, privacy_mask"},
+            "brightness": {"type": "integer", "description": "For action=whiteled: 0-255"},
+        },
+        "required": ["host", "action"],
+    },
+    _handle_control_camera,
+    category="control",
+)
+
+
+# ---------------------------------------------------------------------------
 # Explicit AC aliases: pull_recordings, control_hub
 # ---------------------------------------------------------------------------
 

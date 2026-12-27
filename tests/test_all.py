@@ -243,9 +243,9 @@ def test_failed_connect_closes_session():
 # ── Catalog ─────────────────────────────────────────────────────────────
 
 def test_tool_registry():
-    """All 36 tools are registered and have required properties."""
+    """All 38 tools are registered and have required properties."""
     from reolink_mcp.catalog import TOOLS
-    assert len(TOOLS) == 36
+    assert len(TOOLS) == 38
     for name, tool in TOOLS.items():
         assert "name" in tool
         assert "description" in tool
