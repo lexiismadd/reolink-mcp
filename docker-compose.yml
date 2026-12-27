@@ -23,8 +23,11 @@ services:
       REOLINK_HOSTS: ${REOLINK_HOSTS:-192.168.1.10}
       # Transport for container use: streamable-http (recommended), sse, stdio.
       REOLINK_MCP_TRANSPORT: ${REOLINK_MCP_TRANSPORT:-streamable-http}
-      # Optional bearer-token auth for the HTTP transports. Leave empty to run
-      # without authentication (only sensible on a trusted network).
+      # Optional shared API key for the HTTP transports (REOLINK_MCP_API_KEY
+      # also works). When set, requests must present it as
+      # "Authorization: Bearer <key>" or "X-API-Key: <key>" or they get 401.
+      # Leave empty to run without authentication (only sensible on a trusted
+      # network).
       API_KEY: ${API_KEY:-}
       # Optional overrides, uncomment to use:
       # REOLINK_MCP_PORT: "8000"
