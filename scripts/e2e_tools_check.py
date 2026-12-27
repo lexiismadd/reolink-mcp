@@ -60,7 +60,7 @@ if not resp or "result" not in resp:
 names = sorted(t["name"] for t in resp["result"]["tools"])
 print("tool count:", len(names))
 
-required = ["list_devices", "pull_recordings", "control_hub"]
+required = ["list_devices", "view_camera_live", "control_camera", "control_hub", "pull_recordings"]
 for n in required:
     assert n in names, f"missing required tool {n}"
 print("AC tools present:", required)
