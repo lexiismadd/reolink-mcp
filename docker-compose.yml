@@ -1,0 +1,37 @@
+# reolink-mcp docker-compose example.
+#
+# The default profile runs the MCP server over streamable-http so remote MCP
+# clients can reach it on port 8000. Switch to stdio by removing the ports
+# section, setting REOLINK_MCP_TRANSPORT=stdio, and using `docker compose run`
+# with -i instead of `up -d`.
+#
+# Put secrets in a .env file next to this file (see .env.example); docker
+# compose reads it automatically. Never commit that file.
+
+services:
+  reolink-mcp:
+    image: ghcr.io/lexiismadd/reolink-mcp:latest
+    container_name: reolink-mcp
+    restart: unless-stopped
+    ports:
+      - "8000:8000"
+    environment:
+      # Device credentials (required).
+      REOLINK_USERNAME: ${REOLINK_USERNAME:-admin}
+      REOLINK_PASSWORD: ${REOLINK_PASSWORD:-}
+      # Device addresses: single host, comma-separated list, or JSON array.
+      REOLINK_HOSTS: ${REOLINK_HOSTS:-192.168.1.10}
+      # Transport for container use: streamable-http (recommended), sse, stdio.
+      REOLINK_MCP_TRANSPORT: ${REOLINK_MCP_TRANSPORT:-streamable-http}
+      # Optional bearer-token auth for the HTTP transports. Leave empty to run
+      # without authentication (only sensible on a trusted network).
+      API_KEY: ${API_KEY:-}
+      # Optional overrides, uncomment to use:
+      # REOLINK_MCP_PORT: "8000"
+      # REOLINK_MCP_HOST: "0.0.0.0"
+      # REOLINK_TIMEOUT: "30"
+      # REOLINK_STREAM: "sub"
+      # REOLINK_MCP_LOG_LEVEL: "INFO"
+    # If you prefer a file over individual entries:
+    # env_file:
+    #   - .env

@@ -86,5 +86,11 @@ ENV PYTHONUNBUFFERED=1 \
 #   REOLINK_MCP_TLS_KEY    PEM private key ┘ (must be readable by the reolink user)
 #   REOLINK_MCP_TLS_KEY_PASSWORD  passphrase for an encrypted private key
 #   REOLINK_MCP_LOG_LEVEL DEBUG|INFO|WARNING|ERROR|CRITICAL
+#   API_KEY              Bearer token for HTTP transport authentication.
+#                        Optional; when set clients must send
+#                        Authorization: Bearer <API_KEY> on every request.
+#                        Leave empty to run without auth.
+#                        Applies only to sse / streamable-http transports;
+#                        stdio needs no key.
 
 ENTRYPOINT ["reolink-mcp"]

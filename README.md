@@ -126,7 +126,8 @@ docker run --rm -p 9000:9000 \
 Set `REOLINK_MCP_HOST=127.0.0.1` to keep the server on loopback only (it will
 then not be reachable through a published Docker port).
 
-> The HTTP transports have no authentication of their own. See
+> The HTTP transports have no authentication of their own unless you set
+> `API_KEY` (see the environment variable reference). See
 > [Security](#security) before exposing them beyond your own machine.
 
 ### 4. Serving HTTPS directly (native TLS)
@@ -174,9 +175,16 @@ Never bake credentials into an image or shell history. Use `--env-file`:
 REOLINK_USERNAME=admin
 REOLINK_PASSWORD=your_password
 REOLINK_HOSTS=192.168.1.10,192.168.1.11
+# Optional: require "Authorization: Bearer <key>" on HTTP transport requests.
+API_KEY=your_api_key
 
 docker run --rm -i --env-file .env ghcr.io/lexiismadd/reolink-mcp:latest
 ```
+
+A ready-made template ships as `.env.example` in the repository; copy it to
+`.env` and fill in the values. A `docker-compose.yml` example is also
+included, passing `API_KEY` through to the container alongside the other
+variables.
 
 ## Environment variable reference
 
@@ -200,6 +208,7 @@ docker run --rm -i --env-file .env ghcr.io/lexiismadd/reolink-mcp:latest
 | `REOLINK_MCP_TLS_CERT` | PEM certificate chain; enables native HTTPS for the HTTP transports | |
 | `REOLINK_MCP_TLS_KEY` | PEM private key matching the certificate | |
 | `REOLINK_MCP_TLS_KEY_PASSWORD` | Passphrase for an encrypted private key | |
+| `API_KEY` | Bearer token required in the `Authorization` header for HTTP clients when set; empty disables authentication (HTTP transports only) | empty |
 
 ### Worked examples
 
