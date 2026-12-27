@@ -1,27 +1,70 @@
+# syntax=docker/dockerfile:1.7
+#
+# reolink-mcp — MCP server for Reolink cameras, Home Hubs and NVRs.
+#
+# Build:
+#   docker build -t reolink-mcp:local .
+#
+# Run (MCP server over stdio — the default transport):
+#   docker run --rm -i \
+#     -e REOLINK_USERNAME=admin \
+#     -e REOLINK_PASSWORD='your_password' \
+#     -e REOLINK_HOST=192.168.1.10 \
+#     reolink-mcp:local
+#
+# Run with several devices (JSON array, or a comma/whitespace separated list):
+#   docker run --rm -i \
+#     -e REOLINK_USERNAME=admin \
+#     -e REOLINK_PASSWORD='your_password' \
+#     -e REOLINK_HOSTS='["192.168.1.10","192.168.1.11:8000"]' \
+#     reolink-mcp:local
+#
+# Run with a non-stdio transport (server listens inside the container):
+#   docker run --rm -p 8000:8000 \
+#     -e REOLINK_USERNAME=admin \
+#     -e REOLINK_PASSWORD='your_password' \
+#     -e REOLINK_HOST=192.168.1.10 \
+#     -e REOLINK_MCP_TRANSPORT=streamable-http \
+#     reolink-mcp:local
+#
+# Never bake credentials into the image — pass them as environment variables
+# (or a --env-file) at run time.
+
 # ──────────────────────────────── builder ────────────────────────────────
 FROM python:3.11-slim AS builder
+
+ENV PIP_DISABLE_PIP_VERSION_CHECK=1 \
+    PIP_NO_CACHE_DIR=1
 
 WORKDIR /build
 
 # Non-editable install so the entry point is properly registered.
-COPY pyproject.toml ./
+# README.md is referenced by pyproject (readme = "README.md") — keep it in the build context.
+COPY pyproject.toml README.md ./
 COPY src/ ./src/
 RUN pip install --no-cache-dir --prefix=/install .
 
 # ──────────────────────────────── runtime ────────────────────────────────
 FROM python:3.11-slim
 
+LABEL org.opencontainers.image.title="reolink-mcp" \
+      org.opencontainers.image.description="MCP server for Reolink cameras, Home Hubs and NVRs" \
+      org.opencontainers.image.source="https://github.com/lexiismadd/reolink-mcp" \
+      org.opencontainers.image.licenses="MIT"
+
 WORKDIR /app
 
 # Copy installed packages and console scripts from the builder.
 COPY --from=builder /install /usr/local
 
+# Run as an unprivileged user.
 RUN groupadd -r reolink && useradd -r -g reolink -d /app -s /sbin/nologin reolink \
     && mkdir -p /app && chown -R reolink:reolink /app
 
 USER reolink
 
-ENV PYTHONUNBUFFERED=1
+ENV PYTHONUNBUFFERED=1 \
+    PYTHONDONTWRITEBYTECODE=1
 
 # Runtime configuration (set at docker run / docker-compose time):
 #   REOLINK_USERNAME      device account (usually 'admin')
